@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UKAHT — The Long Winter · Real-time teaser</title>
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three.module.min.js",
+    "three/addons/": "./vendor/addons/"
+  }
+}
+</script>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<!-- Loading screen -->
+<div id="loader">
+  <img src="assets/images/cropped-ukaht-w-logo-270x270.png" alt="UKAHT" class="loader-logo">
+  <div class="loader-bar"><div id="loader-fill"></div></div>
+  <div id="loader-pct">0%</div>
+  <div class="loader-note">A real-time journey through Antarctica's heritage<br>Rendered live in your browser — no pre-rendered film</div>
+</div>
+
+<!-- Persistent brand -->
+<img id="brand-logo" src="assets/images/UKAHT-web-logo.webp" alt="UKAHT">
+
+<!-- Chapter captions -->
+<div id="chapter">
+  <div id="chapter-kicker"></div>
+  <h1 id="chapter-title"></h1>
+  <div id="chapter-sub"></div>
+  <div id="chapter-chip"></div>
+</div>
+
+<!-- End card -->
+<div id="endcard">
+  <img src="assets/images/cropped-ukaht-w-logo-270x270.png" alt="UKAHT">
+  <h2>Every footprint matters</h2>
+  <p>Protecting Antarctica's heritage since 1992</p>
+  <div class="endcard-url">ukaht.org</div>
+</div>
+
+<!-- Progress + controls -->
+<div id="progress"><div id="progress-fill"></div></div>
+<div id="hint">scroll — or just watch</div>
+<div id="controls">
+  <button id="btn-auto" class="ctl" title="Toggle auto-flight">AUTO</button>
+  <button id="btn-sound" class="ctl" title="Toggle wind">SOUND</button>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
