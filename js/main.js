@@ -357,12 +357,12 @@ function normalizePenguin(obj, targetH) {
 const billboards = [];
 const videoFiles = [
   { src: 'assets/videos/vx1SdBrMBGo.mp4', title: 'Protecting Port Lockroy', pos: [125, -190], w: 92, faceT: 0.44 },
-  { src: 'assets/videos/4noCk-hkZFM.mp4', title: 'The year in review', pos: [-140, 80], w: 74, faceT: 0.59 },
+  { src: 'assets/videos/4noCk-hkZFM.mp4', title: 'The year in review', pos: [-140, 80], w: 74, faceT: 0.5625 },
   { src: 'assets/videos/f7MXqKkn_vw.mp4', title: 'The Beastie ionosonde', pos: [0, 300], w: 74, faceT: 0.68 },
   { src: 'assets/videos/fpXgb2fZz2w.mp4', title: 'Amanda Barry · BBC', pos: [-40, 470], w: 62, faceT: 0.75 },
 ];
 const photoFiles = [
-  { src: 'assets/images/65-6-pk-taking-gravity-reading-with-borrowed-lacoste-romberg-gravimeter-by-prptector-s-helicopter-1964-65-photo-by-p-kennett.webp', caption: 'Gravity survey · 1964', pos: [30, -450], w: 66, faceT: 0.28 },
+  { src: 'assets/images/65-6-pk-taking-gravity-reading-with-borrowed-lacoste-romberg-gravimeter-by-prptector-s-helicopter-1964-65-photo-by-p-kennett.webp', caption: 'Gravity survey · 1964', pos: [30, -450], w: 66, faceT: 0.265 },
   { src: 'assets/images/endurance-aisl-web-banner.webp', caption: 'Endurance · 1915–2022', pos: [90, 690], w: 84, faceT: 0.86 },
 ];
 
@@ -388,7 +388,7 @@ function makeScreen(w) {
 
 function addBillboard(group, px, pz, lift, phase, faceT) {
   group.position.set(px, heightAt(px, pz) + lift, pz);
-  group.userData = { baseY: group.position.y, phase };
+  group.userData = { baseY: group.position.y, phase, faceT };
   // face the camera at the moment this billboard is featured
   const fp = pathPoint(faceT);
   group.lookAt(fp.x, group.position.y, fp.z);
@@ -401,6 +401,9 @@ const assetPromises = [];
 videoFiles.forEach((v, i) => {
   const video = document.createElement('video');
   video.src = v.src; video.muted = true; video.loop = true; video.playsInline = true; video.preload = 'auto';
+  // attach hidden to the DOM — detached <video> elements are not decoded reliably on every browser (Safari/iPad especially)
+  video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.02;pointer-events:none;z-index:-1';
+  document.body.appendChild(video);
   const { group, h, screen } = makeScreen(v.w);
   const tex = new THREE.VideoTexture(video);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -421,7 +424,7 @@ photoFiles.forEach((p, i) => {
   const lab = makeLabel(p.caption.toUpperCase(), { worldW: p.w * 0.8, color: '#cfe8f0' });
   lab.position.set(0, -h / 2 - 6, 1);
   group.add(lab);
-  addBillboard(group, p.pos[0], p.pos[1], 34 + i * 10, 5 + i * 1.7, p.faceT);
+  addBillboard(group, p.pos[0], p.pos[1], 44 + i * 10, 5 + i * 1.7, p.faceT);
   assetPromises.push(new THREE.TextureLoader().loadAsync(p.src).then(tex => {
     tex.colorSpace = THREE.SRGBColorSpace;
     screen.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
@@ -470,7 +473,7 @@ const CHAPTERS = [
   [0.17, 0.30, 'Seven bases · One ship', 'A century of hut preservation', 'From the Peninsula to the Weddell Sea', '7 historic sites · protected since 1992'],
   [0.34, 0.52, 'Base A · Port Lockroy', 'The Penguin Post Office', 'The world’s southernmost post office', '30 years of penguin counting'],
   [0.56, 0.72, 'Stories in the ice', 'Film · sound · memory', 'Their archive, floating above the snow', '88,000 people reached in 2024/25'],
-  [0.76, 0.90, 'Endurance · 1915–2022', 'Lost. Then found.', 'Crushed in the Weddell Sea, restored by sonar', '3,000 m deep · 107 years · found 2022'],
+  [0.76, 0.90, 'Imperial Trans-Antarctic Expedition · 1914', 'Lost. Then found.', 'Crushed in the Weddell Sea, restored by sonar', '3,000 m deep · 107 years · found 2022'],
 ];
 
 // ---------------- post-processing ----------------
@@ -509,31 +512,50 @@ function setSound(on) {
 }
 
 // ---------------- flight state / input ----------------
-let progress = 0.001;
+// Scroll model: user input moves `targetProgress`; the rendered `progress`
+// eases toward it exponentially each frame — inertia with smooth ease-in/out,
+// so wheel ticks and trackpad flicks glide instead of stepping.
+let progress = 0.001;         // rendered position (eased)
+let targetProgress = 0.001;   // where scroll / keys / auto-flight point
 let auto = true;
 const JOURNEY_SECONDS = 195;
+const SCROLL_EASE = 3.4;      // exponential approach rate (higher = snappier)
 
-function setProgress(t, user = false) {
-  progress = Math.max(0.0005, Math.min(0.9995, t));
+const clampT = (t) => Math.max(0.0005, Math.min(0.9995, t));
+
+// snap=true for programmatic jumps (tests); normal user input only moves the target
+function setProgress(t, user = false, snap = false) {
+  targetProgress = clampT(t);
+  if (snap) progress = targetProgress;
   if (user) { auto = false; document.getElementById('btn-auto').classList.add('off'); document.body.classList.add('flew'); }
 }
-window.__ukaht = { setProgress: (t) => setProgress(t), get progress() { return progress; }, set auto(v) { auto = v; }, get auto() { return auto; }, scene, camera, billboards, THREE };
+const scrollTo = (t) => setProgress(t, true);
 
-window.addEventListener('wheel', (e) => setProgress(progress + e.deltaY * 0.00028, true), { passive: true });
+window.__ukaht = {
+  setProgress: (t) => setProgress(t, false, true),
+  get progress() { return progress; },
+  get target() { return targetProgress; },
+  set auto(v) { auto = v; if (v) targetProgress = progress; document.getElementById('btn-auto').classList.toggle('off', !v); },
+  get auto() { return auto; },
+  pathPoint, scene, camera, billboards, THREE,
+};
+
+window.addEventListener('wheel', (e) => scrollTo(targetProgress + e.deltaY * 0.00028), { passive: true });
 let touchY = null;
 window.addEventListener('touchstart', (e) => { touchY = e.touches[0].clientY; }, { passive: true });
 window.addEventListener('touchmove', (e) => {
   if (touchY === null) return;
   const dy = touchY - e.touches[0].clientY; touchY = e.touches[0].clientY;
-  setProgress(progress + dy * 0.0009, true);
+  scrollTo(targetProgress + dy * 0.0009);
 }, { passive: true });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') setProgress(progress + 0.012, true);
-  if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') setProgress(progress - 0.012, true);
-  if (e.key === ' ') { auto = !auto; document.getElementById('btn-auto').classList.toggle('off', !auto); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') scrollTo(targetProgress + 0.012);
+  if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') scrollTo(targetProgress - 0.012);
+  if (e.key === ' ') { auto = !auto; if (auto) targetProgress = progress; document.getElementById('btn-auto').classList.toggle('off', !auto); }
 });
 document.getElementById('btn-auto').addEventListener('click', () => {
   auto = !auto;
+  if (auto) targetProgress = progress; // resume auto-flight from where the user scrolled to
   document.getElementById('btn-auto').classList.toggle('off', !auto);
 });
 document.getElementById('btn-sound').addEventListener('click', () => setSound(!soundOn));
@@ -577,6 +599,13 @@ const POIS = [
   { t: 0.63, pos: new THREE.Vector3(-40, heightAt(-40, 430) + 50, 430), w: 0.3 },
   { t: 0.85, pos: new THREE.Vector3(WRECK.x + 30, heightAt(WRECK.x + 30, WRECK.z) + 10, WRECK.z), w: 0.75 },
 ];
+// every story screen gets its own gaze moment: as the flight reaches a billboard's
+// faceT the camera operator pans to look AT it — the screens are the show, not scenery
+for (const b of billboards) {
+  // gaze 10m below screen centre lifts the featured screen into the upper frame,
+  // clear of the bottom chapter-title band — no more text-on-video collisions
+  POIS.push({ t: b.userData.faceT, pos: b.position.clone().add(new THREE.Vector3(0, -10, 0)), w: 0.8 });
+}
 const _look = new THREE.Vector3(), _fwd = new THREE.Vector3();
 function cameraTarget(t) {
   _fwd.copy(pathPoint(Math.min(0.999, t + 0.028)));
@@ -635,9 +664,11 @@ function animate() {
   elapsed += dt;
 
   if (auto) {
-    progress += dt / JOURNEY_SECONDS;
-    if (progress >= 0.999) progress = 0.001;
+    targetProgress += dt / JOURNEY_SECONDS;
+    if (targetProgress >= 0.999) { targetProgress = 0.001; progress = 0.001; } // loop: snap both, no fast rewind
   }
+  // inertia: rendered progress eases toward the scroll target (exponential, frame-rate independent)
+  progress += (targetProgress - progress) * (1 - Math.exp(-dt * SCROLL_EASE));
 
   const p = pathPoint(progress);
   const sh = 0.9;
